@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ganttman - Gantt Chart Manager</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10.6.1/dist/mermaid.min.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="header-content">
+                <h1><i class="fas fa-project-diagram"></i> Ganttman</h1>
+                <nav class="nav-tabs">
+                    <button class="tab-btn active" data-tab="dashboard">
+                        <i class="fas fa-home"></i> Dashboard
+                    </button>
+                    <button class="tab-btn" data-tab="projects">
+                        <i class="fas fa-folder"></i> Projects
+                    </button>
+                    <button class="tab-btn" data-tab="gantt">
+                        <i class="fas fa-chart-gantt"></i> Gantt Charts
+                    </button>
+                </nav>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Dashboard Tab -->
+            <div id="dashboard" class="tab-content active">
+                <div class="dashboard-grid">
+                    <!-- Projects Summary -->
+                    <div class="dashboard-card">
+                        <h3><i class="fas fa-folder"></i> Projects Overview</h3>
+                        <div class="stats-grid">
+                            <div class="stat-item">
+                                <div class="stat-value">{{ projects|length }}</div>
+                                <div class="stat-label">Total Projects</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-value">{{ tasks|length }}</div>
+                                <div class="stat-label">Total Tasks</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-value">
+                                    {% set completed_tasks = tasks|selectattr('progress', 'equalto', 1.0)|list|length %}
+                                    {{ completed_tasks }}
+                                </div>
+                                <div class="stat-label">Completed Tasks</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Recent Projects -->
+                    <div class="dashboard-card">
+                        <h3><i class="fas fa-clock"></i> Recent Projects</h3>
+                        <div class="project-list">
+                            {% for project in projects.values() %}
+                            <div class="project-item">
+                                <div class="project-info">
+                                    <h4>{{ project.name }}</h4>
+                                    <p>{{ project.description or 'No description' }}</p>
+                                    <div class="project-meta">
+                                        <span class="meta-item">
+                                            <i class="fas fa-tasks"></i>
+                                            {{ tasks|selectattr('project_id', 'equalto', project.id)|list|length }} tasks
+                                        </span>
+                                        <span class="meta-item">
+                                            <i class="fas fa-calendar"></i>
+                                            {{ project.start_date.strftime('%Y-%m-%d') }} to {{ project.end_date.strftime('%Y-%m-%d') }}
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="project-actions">
+                                    <a href="/project/{{ project.id }}" class="btn btn-primary btn-sm">
+                                        <i class="fas fa-eye"></i> View
+                                    </a>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Projects Tab -->
+            <div id="projects" class="tab-content">
+                <div class="projects-header">
+                    <h2><i class="fas fa-folder"></i> Projects</h2>
+                    <button class="btn btn-primary" onclick="showCreateProjectModal()">
+                        <i class="fas fa-plus"></i> New Project
+                    </button>
+                </div>
+
+                <div class="projects-grid">
+                    {% for project in projects.values() %}
+                    <div class="project-card">
+                        <div class="project-header">
+                            <h3>{{ project.name }}</h3>
+                            <div class="project-actions">
+                                <button class="btn-icon" onclick="editProject('{{ project.id }}')">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="btn-icon" onclick="deleteProject('{{ project.id }}')">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <p class="project-description">{{ project.description or 'No description' }}</p>
+                        <div class="project-meta">
+                            <div class="meta-row">
+                                <i class="fas fa-calendar"></i>
+                                <span>{{ project.start_date.strftime('%Y-%m-%d') }} - {{ project.end_date.strftime('%Y-%m-%d') }}</span>
+                            </div>
+                            <div class="meta-row">
+                                <i class="fas fa-tasks"></i>
+                                <span>{{ tasks|selectattr('project_id', 'equalto', project.id)|list|length }} tasks</span>
+                            </div>
+                        </div>
+                        <div class="project-progress">
+                            <div class="progress-bar">
+                                <div class="progress-fill" style="width: {{ (tasks|selectattr('project_id', 'equalto', project.id)|selectattr('progress', 'greaterthan', 0)|list|length / (tasks|selectattr('project_id', 'equalto', project.id)|list|length or 1) * 100) | round(1) }}%"></div>
+                            </div>
+                        </div>
+                        <div class="project-footer">
+                            <a href="/project/{{ project.id }}" class="btn btn-secondary">
+                                <i class="fas fa-eye"></i> View Details
+                            </a>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Gantt Charts Tab -->
+            <div id="gantt" class="tab-content">
+                <div class="gantt-header">
+                    <h2><i class="fas fa-chart-gantt"></i> Gantt Charts</h2>
+                    <div class="gantt-controls">
+                        <select id="project-select" class="form-control">
+                            <option value="">Select a project...</option>
+                            {% for project in projects.values() %}
+                            <option value="{{ project.id }}">{{ project.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <button class="btn btn-primary" onclick="renderGanttChart()" id="render-btn">
+                            <i class="fas fa-play"></i> Render Chart
+                        </button>
+                    </div>
+                </div>
+
+                <div class="gantt-container">
+                    <div id="gantt-chart" class="gantt-chart">
+                        <div class="chart-placeholder">
+                            <i class="fas fa-chart-gantt fa-3x"></i>
+                            <h3>Select a project to view its Gantt chart</h3>
+                            <p>Choose a project from the dropdown above to generate a visual Gantt chart</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Modals -->
+        <div id="create-project-modal" class="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3><i class="fas fa-plus"></i> Create New Project</h3>
+                    <button class="btn-close" onclick="closeModal('create-project-modal')">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <form id="create-project-form">
+                        <div class="form-group">
+                            <label for="project-name">Project Name</label>
+                            <input type="text" id="project-name" name="name" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="project-description">Description</label>
+                            <textarea id="project-description" name="description" rows="3"></textarea>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="project-start-date">Start Date</label>
+                                <input type="datetime-local" id="project-start-date" name="start_date" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="project-end-date">End Date</label>
+                                <input type="datetime-local" id="project-end-date" name="end_date" required>
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-secondary" onclick="closeModal('create-project-modal')">
+                                Cancel
+                            </button>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save"></i> Create Project
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Task Modal -->
+        <div id="task-modal" class="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3><i class="fas fa-tasks"></i> <span id="task-modal-title">Add Task</span></h3>
+                    <button class="btn-close" onclick="closeModal('task-modal')">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <form id="task-form">
+                        <input type="hidden" id="task-project-id" name="project_id">
+                        <input type="hidden" id="task-id" name="id">
+                        <div class="form-group">
+                            <label for="task-name">Task Name</label>
+                            <input type="text" id="task-name" name="name" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="task-description">Description</label>
+                            <textarea id="task-description" name="description" rows="3"></textarea>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="task-start-date">Start Date</label>
+                                <input type="datetime-local" id="task-start-date" name="start_date" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="task-end-date">End Date</label>
+                                <input type="datetime-local" id="task-end-date" name="end_date" required>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="task-assignee">Assignee</label>
+                            <input type="text" id="task-assignee" name="assignee">
+                        </div>
+                        <div class="form-group">
+                            <label for="task-progress">Progress (%)</label>
+                            <input type="range" id="task-progress" name="progress" min="0" max="100" value="0">
+                            <span id="progress-value">0%</span>
+                        </div>
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-secondary" onclick="closeModal('task-modal')">
+                                Cancel
+                            </button>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save"></i> Save Task
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/main.js"></script>
+    <script>
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', function() {
+            // Initialize tabs
+            initializeTabs();
+
+            // Set default dates to current date
+            const now = new Date();
+            const today = now.toISOString().slice(0, 16);
+            const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+            const tomorrowStr = tomorrow.toISOString().slice(0, 16);
+
+            // Set default project dates
+            document.getElementById('project-start-date').value = today;
+            document.getElementById('project-end-date').value = tomorrowStr;
+
+            // Set default task dates
+            document.getElementById('task-start-date').value = today;
+            document.getElementById('task-end-date').value = tomorrowStr;
+
+            // Update progress slider display
+            const progressSlider = document.getElementById('task-progress');
+            const progressValue = document.getElementById('progress-value');
+            progressSlider.addEventListener('input', function() {
+                progressValue.textContent = this.value + '%';
+            });
+            progressValue.textContent = '0%';
+
+            // Initialize Mermaid
+            mermaid.initialize({
+                startOnLoad: true,
+                theme: 'default',
+                gantt: {
+                    barHeight: 20,
+                    barGap: 4,
+                    fontSize: 11,
+                    fontFamily: 'monospace'
+                }
+            });
+        });
+    </script>
+</body>
+</html>
